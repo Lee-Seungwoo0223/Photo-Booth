@@ -1,0 +1,1690 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photo Booth</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #faf9f7;
+      --surface: #ffffff;
+      --ink: #111111;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .strip-shadow {
+      box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.22), 0 4px 12px -4px rgba(0, 0, 0, 0.08);
+    }
+
+    .flash-overlay {
+      animation: shutterFlash 380ms ease-out forwards;
+    }
+
+    @keyframes shutterFlash {
+      0% { opacity: 0.95; }
+      100% { opacity: 0; }
+    }
+
+    .countdown-pop {
+      animation: popIn 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(1.35); opacity: 0.2; }
+      50% { transform: scale(0.95); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .mirror {
+      transform: scaleX(-1);
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d1d5db;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-gray-200">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <button id="brandBtn" type="button" class="flex items-center gap-2.5 text-left focus:outline-none">
+        <span class="w-8 h-8 rounded-lg bg-neutral-900 text-white flex items-center justify-center text-xs font-bold tracking-tight">PB</span>
+        <span class="font-bold text-base sm:text-lg tracking-tight">Photo Booth</span>
+      </button>
+
+      <!-- Step indicator -->
+      <nav aria-label="진행 단계" class="hidden sm:flex items-center gap-1.5 text-xs font-medium">
+        <button data-step-nav="1" type="button" class="step-pill px-3 py-1.5 rounded-full transition-colors">1. 프레임</button>
+        <span class="text-gray-300">›</span>
+        <button data-step-nav="2" type="button" class="step-pill px-3 py-1.5 rounded-full transition-colors">2. 8컷 촬영</button>
+        <span class="text-gray-300">›</span>
+        <button data-step-nav="3" type="button" class="step-pill px-3 py-1.5 rounded-full transition-colors">3. 4컷 선택</button>
+        <span class="text-gray-300">›</span>
+        <button data-step-nav="4" type="button" class="step-pill px-3 py-1.5 rounded-full transition-colors">4. 완성</button>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button id="soundToggleBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 bg-white hover:bg-gray-50 transition-colors" title="셔터음 및 카운트다운 소리 켜기/끄기">
+          소리 ON
+        </button>
+      </div>
+    </div>
+    <!-- Mobile step bar -->
+    <div class="sm:hidden flex items-center justify-around px-2 pb-2.5 text-[11px] font-medium">
+      <button data-step-nav="1" type="button" class="step-pill px-2.5 py-1 rounded-full transition-colors">1. 프레임</button>
+      <button data-step-nav="2" type="button" class="step-pill px-2.5 py-1 rounded-full transition-colors">2. 촬영</button>
+      <button data-step-nav="3" type="button" class="step-pill px-2.5 py-1 rounded-full transition-colors">3. 선택</button>
+      <button data-step-nav="4" type="button" class="step-pill px-2.5 py-1 rounded-full transition-colors">4. 완성</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8">
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-full bg-neutral-900 text-white text-sm font-medium shadow-lg transition-opacity"></div>
+
+    <!-- STEP 1: Frame Template Selection -->
+    <section id="step1" class="space-y-6">
+      <div class="text-center max-w-xl mx-auto space-y-1.5">
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">프레임을 선택해 주세요</h1>
+        <p class="text-sm text-gray-500">마음에 드는 테두리 디자인을 고른 뒤, 5초 카운트다운으로 총 8컷을 자동 촬영합니다.</p>
+      </div>
+
+      <div id="templateGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-5"></div>
+
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        <button id="goToStep2Btn" type="button" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-neutral-900 text-white font-semibold text-sm hover:bg-neutral-800 active:scale-[0.99] transition">
+          선택한 프레임으로 촬영 시작
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 2: Camera Capture (8 shots, 5s countdown) -->
+    <section id="step2" class="hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold tracking-tight">8컷 자동 촬영</h2>
+          <p class="text-sm text-gray-500 mt-0.5">컷마다 5초 카운트다운 후 자동으로 촬영돼요. 찍는 배경은 그대로 유지됩니다.</p>
+        </div>
+        <div class="flex items-center gap-2 text-sm font-semibold">
+          <span class="px-3 py-1 rounded-full bg-neutral-900 text-white" id="captureCounter">0 / 8컷</span>
+          <span class="px-3 py-1 rounded-full bg-gray-100 text-gray-700" id="activeFrameBadge">클래식 블랙</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <!-- Camera Viewport -->
+        <div class="lg:col-span-2 space-y-3">
+          <div class="relative w-full aspect-[4/3] bg-neutral-950 rounded-2xl overflow-hidden shadow-md border border-gray-200">
+            <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover mirror"></video>
+
+            <!-- Empty / Error state overlay -->
+            <div id="cameraOverlay" class="absolute inset-0 bg-neutral-900/90 text-white flex flex-col items-center justify-center p-6 text-center gap-3">
+              <div class="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center text-xl">📷</div>
+              <p id="cameraOverlayTitle" class="font-semibold text-base">카메라 권한을 기다리고 있어요</p>
+              <p id="cameraOverlayDesc" class="text-xs text-gray-300 max-w-sm leading-relaxed">
+                브라우저에서 카메라 사용을 허용해 주세요. 만약 현재 환경에서 웹캠을 사용할 수 없다면 아래 버튼으로 사진 파일을 불러와 테스트할 수 있습니다.
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button id="retryCameraBtn" type="button" class="px-4 py-2 rounded-lg bg-white text-neutral-900 text-xs font-semibold hover:bg-gray-100 transition">
+                  카메라 다시 연결
+                </button>
+                <label class="px-4 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer transition">
+                  사진 파일 업로드 (최대 8장)
+                  <input id="uploadInput" type="file" accept="image/*" multiple class="hidden" />
+                </label>
+                <button id="loadDemoBtn" type="button" class="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/20 transition">
+                  샘플 8장으로 체험
+                </button>
+              </div>
+              <p id="cameraErrorCode" class="hidden text-[11px] text-amber-300/90 bg-black/30 px-3 py-1 rounded-full"></p>
+            </div>
+
+            <!-- Live guide frame -->
+            <div class="pointer-events-none absolute inset-4 border border-white/25 rounded-xl"></div>
+
+            <!-- Countdown display -->
+            <div id="countdownOverlay" class="pointer-events-none hidden absolute inset-0 flex items-center justify-center bg-black/15">
+              <div id="countdownNumber" class="text-white font-bold text-8xl sm:text-9xl drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)]">5</div>
+            </div>
+
+            <!-- Flash effect -->
+            <div id="flashLayer" class="pointer-events-none hidden absolute inset-0 bg-white"></div>
+
+            <!-- Status pill -->
+            <div id="shootStatusPill" class="hidden absolute top-4 left-4 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur text-white text-xs font-medium">
+              잠시 후 촬영을 시작합니다
+            </div>
+          </div>
+
+          <!-- Controls row -->
+          <div class="bg-white border border-gray-200 rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-semibold text-gray-500 mr-1">필터</span>
+                <div id="cameraFilterBtns" class="flex items-center gap-1.5 flex-wrap"></div>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <select id="cameraSelect" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-medium border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"></select>
+                <button id="mirrorToggleBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 bg-gray-50 hover:bg-gray-100 transition">
+                  좌우 반전: ON
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button id="startShootBtn" type="button" class="flex-1 min-w-[160px] px-5 py-3 rounded-xl bg-neutral-900 text-white font-semibold text-sm hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed transition">
+                8컷 자동 촬영 시작
+              </button>
+              <button id="stopShootBtn" type="button" class="hidden px-5 py-3 rounded-xl bg-red-600 text-white font-semibold text-sm hover:bg-red-700 transition">
+                촬영 중지
+              </button>
+              <button id="resetShotsBtn" type="button" class="px-4 py-3 rounded-xl border border-gray-200 bg-white text-gray-700 font-medium text-sm hover:bg-gray-50 transition">
+                초기화
+              </button>
+              <label class="px-4 py-3 rounded-xl border border-gray-200 bg-white text-gray-700 font-medium text-sm hover:bg-gray-50 cursor-pointer transition">
+                사진 불러오기
+                <input id="uploadInputInline" type="file" accept="image/*" multiple class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Captured 8-cut thumbnails panel -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">촬영된 사진</h3>
+            <span class="text-xs text-gray-400">총 8장</span>
+          </div>
+          <div id="capturedMiniGrid" class="grid grid-cols-2 gap-2.5"></div>
+          <button id="goToStep3Btn" type="button" disabled class="w-full py-3 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition">
+            4컷 선택하러 가기
+          </button>
+          <p class="text-[11px] text-gray-400 text-center">최소 4장 이상 촬영하거나 불러오면 다음 단계로 넘어갈 수 있어요.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: Select 4 out of 8 photos -->
+    <section id="step3" class="hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold tracking-tight">인생네컷에 넣을 4장을 선택하세요</h2>
+          <p class="text-sm text-gray-500 mt-0.5">누른 순서대로 1번부터 4번 칸에 배치됩니다. 다시 누르면 선택이 해제됩니다.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="autoPickBtn" type="button" class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold hover:bg-gray-50 transition">
+            앞에서 4장 선택
+          </button>
+          <button id="clearPickBtn" type="button" class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold hover:bg-gray-50 transition">
+            선택 해제
+          </button>
+          <span id="selectedBadge" class="px-3 py-1.5 rounded-full bg-neutral-900 text-white text-xs font-semibold">0 / 4</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- 8-photo selector grid -->
+        <div class="lg:col-span-8 space-y-4">
+          <div id="selectGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <button id="backToStep2Btn" type="button" class="px-5 py-3 rounded-xl border border-gray-200 bg-white text-sm font-medium hover:bg-gray-50 transition">
+              ← 다시 촬영하기
+            </button>
+            <button id="goToStep4Btn" type="button" disabled class="px-7 py-3 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition">
+              꾸미기 &amp; 다운로드 →
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Strip Preview -->
+        <div class="lg:col-span-4 flex flex-col items-center gap-3 bg-white border border-gray-200 rounded-2xl p-5">
+          <p class="text-xs font-semibold text-gray-500">실시간 미리보기</p>
+          <div id="previewWrapStep3" class="w-48 sm:w-52 transition-all">
+            <canvas id="previewCanvasStep3" width="640" height="1920" class="w-full h-auto rounded-sm strip-shadow"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: Decorate, Filter & Download -->
+    <section id="step4" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold tracking-tight">최종 완성 및 다운로드</h2>
+          <p class="text-sm text-gray-500 mt-0.5">프레임 색상, 필터, 하단 문구를 자유롭게 바꾼 뒤 이미지 파일로 저장하세요.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Final High-Res Preview -->
+        <div class="lg:col-span-5 flex flex-col items-center justify-center bg-white border border-gray-200 rounded-2xl p-6">
+          <div id="finalWrap" class="w-56 sm:w-64 transition-all">
+            <canvas id="finalCanvas" width="640" height="1920" class="w-full h-auto rounded-sm strip-shadow"></canvas>
+          </div>
+        </div>
+
+        <!-- Styling Controls -->
+        <div class="lg:col-span-7 space-y-5 bg-white border border-gray-200 rounded-2xl p-5 sm:p-6">
+          <!-- Filter selector -->
+          <div class="space-y-2.5">
+            <label class="text-sm font-bold block">필터 적용</label>
+            <div id="finalFilterBtns" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          </div>
+
+          <!-- Frame switcher -->
+          <div class="space-y-2.5">
+            <label class="text-sm font-bold block">프레임 색상 변경</label>
+            <div id="finalTemplateSwatches" class="grid grid-cols-5 sm:grid-cols-5 gap-2"></div>
+          </div>
+
+          <!-- Caption & Date -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div class="space-y-1.5">
+              <label for="captionInput" class="text-sm font-bold block">하단 문구</label>
+              <input id="captionInput" type="text" maxlength="24" value="Photo Booth" placeholder="예: 2026 우리들의 기록" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900" />
+            </div>
+            <div class="flex flex-col justify-end">
+              <label class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-gray-200 cursor-pointer hover:bg-gray-50 transition">
+                <input id="dateToggle" type="checkbox" checked class="w-4 h-4 accent-neutral-900" />
+                <span class="text-sm font-medium">오늘 날짜 표시하기</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Action buttons -->
+          <div class="flex flex-col sm:flex-row gap-3 pt-2">
+            <button id="downloadBtn" type="button" class="flex-1 py-3.5 px-6 rounded-xl bg-neutral-900 text-white font-semibold text-sm hover:bg-neutral-800 active:scale-[0.99] transition">
+              PNG 이미지로 다운로드
+            </button>
+            <button id="backToStep3Btn" type="button" class="py-3.5 px-5 rounded-xl border border-gray-200 bg-white text-sm font-medium hover:bg-gray-50 transition">
+              ← 사진 다시 고르기
+            </button>
+          </div>
+          <button id="restartAllBtn" type="button" class="w-full py-2.5 rounded-xl text-xs font-medium text-gray-500 hover:text-neutral-900 hover:bg-gray-50 transition">
+            처음부터 새로 촬영하기
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="py-5 text-center text-xs text-gray-400">
+    모든 사진은 브라우저 안에서만 처리되며 외부 서버로 전송되지 않습니다.
+  </footer>
+
+  <!-- Hidden capture canvas -->
+  <canvas id="captureCanvas" class="hidden"></canvas>
+
+  <script>
+    const TEMPLATES = [
+      { id: 'classic-black', name: '클래식 블랙', layout: 'vertical', decor: 'none', bg: '#111111', border: '#262626', text: '#ffffff', subtext: '#9ca3af', innerLine: 'rgba(255,255,255,0.14)', slotBg: '#27272a' },
+      { id: 'pure-white', name: '퓨어 화이트', layout: 'vertical', decor: 'none', bg: '#ffffff', border: '#e5e7eb', text: '#111111', subtext: '#6b7280', innerLine: 'rgba(0,0,0,0.08)', slotBg: '#f3f4f6' },
+      { id: 'butter-yellow', name: '버터 옐로우', layout: 'vertical', decor: 'none', bg: '#fef9c3', border: '#fde047', text: '#713f12', subtext: '#a16207', innerLine: 'rgba(113,63,18,0.12)', slotBg: '#fef08a' },
+      { id: 'deep-navy', name: '딥 네이비', layout: 'vertical', decor: 'none', bg: '#0f172a', border: '#334155', text: '#f8fafc', subtext: '#94a3b8', innerLine: 'rgba(255,255,255,0.14)', slotBg: '#1e293b' },
+      { id: 'mono-gray', name: '모노 그레이', layout: 'vertical', decor: 'none', bg: '#e5e7eb', border: '#d1d5db', text: '#1f2937', subtext: '#4b5563', innerLine: 'rgba(0,0,0,0.09)', slotBg: '#d1d5db' },
+      { id: 'eucalyptus', name: '유칼립투스', layout: 'vertical', decor: 'eucalyptus', bg: '#f7f5f0', border: '#dfe5d8', text: '#7c6b4b', subtext: '#6d8267', innerLine: 'rgba(109,130,103,0.18)', slotBg: '#a9b59d' },
+      { id: 'black-daisy', name: '블랙 데이지', layout: 'vertical', decor: 'daisy', bg: '#0d0d0d', border: '#262626', text: '#f5b82e', subtext: '#e5e7eb', innerLine: 'rgba(255,255,255,0.12)', slotBg: '#f7f3ea' },
+      { id: 'lucky-clover', name: '럭키 클로버', layout: 'vertical', decor: 'clover', bg: '#efe7d2', border: '#d8ccb0', text: '#6b5a3c', subtext: '#5c7c48', innerLine: 'rgba(107,90,60,0.16)', slotBg: '#9e8d71' },
+      { id: 'christmas-grid', name: '크리스마스', layout: 'grid', decor: 'christmas', bg: '#4e3f32', border: '#3b2e24', text: '#fdf6e7', subtext: '#e5d4b7', innerLine: 'rgba(255,255,255,0.18)', slotBg: '#f5f0e8' },
+      { id: 'cherry-blossom-grid', name: '체리블라썸', layout: 'grid', decor: 'cherry', bg: '#9fb0c9', border: '#879ab7', text: '#ffffff', subtext: '#f8e6ed', innerLine: 'rgba(255,255,255,0.32)', slotBg: '#edf0f7' },
+    ];
+
+    const FILTERS = [
+      { id: 'none', name: '원본', css: 'none' },
+      { id: 'bw', name: '흑백', css: 'grayscale(100%) contrast(1.12) brightness(1.03)' },
+      { id: 'soft', name: '뽀샤시', css: 'brightness(1.16) contrast(0.92) saturate(0.96)' },
+      { id: 'warm', name: '따뜻하게', css: 'sepia(0.24) saturate(1.18) brightness(1.06) contrast(1.02)' },
+    ];
+
+    const state = {
+      step: 1,
+      templateId: 'classic-black',
+      filterId: 'none',
+      mirror: true,
+      soundOn: true,
+      shots: [], // Array of dataURLs (up to 8)
+      selectedIndices: [], // Array of up to 4 indices into shots
+      isShooting: false,
+      caption: 'Photo Booth',
+      showDate: true,
+      stream: null,
+      shootTimerId: null,
+      audioCtx: null,
+    };
+
+    // Helpers
+    const $ = (id) => document.getElementById(id);
+    const getTemplate = () => TEMPLATES.find((t) => t.id === state.templateId) || TEMPLATES[0];
+    const getFilter = () => FILTERS.find((f) => f.id === state.filterId) || FILTERS[0];
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function getFormattedDate() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}.${m}.${day}`;
+    }
+
+    // Audio feedback (Web Audio API)
+    function ensureAudio() {
+      if (!state.soundOn) return null;
+      if (!state.audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) state.audioCtx = new AudioContext();
+      }
+      if (state.audioCtx && state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume().catch(() => {});
+      }
+      return state.audioCtx;
+    }
+
+    function playBeep(freq = 880, duration = 0.08, vol = 0.08) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.value = vol;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+      osc.stop(ctx.currentTime + duration);
+    }
+
+    function playShutter() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      playBeep(1200, 0.05, 0.1);
+      setTimeout(() => playBeep(620, 0.09, 0.09), 45);
+    }
+
+    // Navigation
+    function goToStep(step) {
+      if (step === 3 && state.shots.length < 4) {
+        showToast('최소 4장 이상 촬영하거나 불러와 주세요.');
+        return;
+      }
+      if (step === 4 && state.selectedIndices.length !== 4) {
+        showToast('4장을 모두 선택해 주세요.');
+        return;
+      }
+
+      if (state.step === 2 && step !== 2) {
+        stopAutoShoot();
+      }
+
+      state.step = step;
+      [1, 2, 3, 4].forEach((n) => {
+        $(`step${n}`).classList.toggle('hidden', n !== step);
+      });
+
+      document.querySelectorAll('.step-pill').forEach((btn) => {
+        const s = Number(btn.dataset.stepNav);
+        if (s === step) {
+          btn.className = 'step-pill px-3 py-1.5 rounded-full bg-neutral-900 text-white transition-colors';
+        } else if (s < step) {
+          btn.className = 'step-pill px-3 py-1.5 rounded-full bg-gray-100 text-neutral-800 hover:bg-gray-200 transition-colors';
+        } else {
+          btn.className = 'step-pill px-3 py-1.5 rounded-full text-gray-400 hover:text-gray-600 transition-colors';
+        }
+      });
+
+      if (step === 2) {
+        updateActiveFrameBadge();
+        startCamera();
+        renderCapturedMiniGrid();
+        applyVideoFilter();
+      } else if (step === 3) {
+        renderSelectGrid();
+        renderStripCanvas($('previewCanvasStep3'));
+      } else if (step === 4) {
+        renderFinalControls();
+        renderStripCanvas($('finalCanvas'));
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Step 1: Render Frame Templates
+    function renderTemplateGrid() {
+      const grid = $('templateGrid');
+      grid.innerHTML = '';
+
+      TEMPLATES.forEach((tpl) => {
+        const active = state.templateId === tpl.id;
+        const isGrid = tpl.layout === 'grid';
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `group flex flex-col items-center justify-between gap-3 p-4 rounded-2xl border-2 transition-all text-left focus:outline-none ${
+          active ? 'border-neutral-900 bg-white shadow-md scale-[1.01]' : 'border-gray-200 bg-white hover:border-gray-300'
+        }`;
+
+        const thumbWrap = document.createElement('div');
+        thumbWrap.className = 'w-full h-44 flex items-center justify-center';
+        const c = document.createElement('canvas');
+        c.className = isGrid
+          ? 'w-full max-w-[170px] h-auto rounded-sm strip-shadow transition-transform group-hover:-translate-y-0.5'
+          : 'h-40 w-auto rounded-sm strip-shadow transition-transform group-hover:-translate-y-0.5';
+        renderTemplateThumbnail(c, tpl);
+        thumbWrap.appendChild(c);
+
+        const footer = document.createElement('div');
+        footer.className = 'w-full flex items-center justify-between px-0.5 gap-1';
+        footer.innerHTML = `
+          <div class="flex flex-col min-w-0">
+            <span class="text-sm font-semibold text-neutral-900 truncate">${tpl.name}</span>
+            <span class="text-[10px] text-gray-400">${isGrid ? '가로 2×2' : '세로 1×4'}</span>
+          </div>
+          <span class="shrink-0 w-4 h-4 rounded-full border flex items-center justify-center text-[10px] ${
+            active ? 'bg-neutral-900 border-neutral-900 text-white' : 'border-gray-300 text-transparent'
+          }">✓</span>
+        `;
+
+        card.appendChild(thumbWrap);
+        card.appendChild(footer);
+        card.addEventListener('click', () => {
+          state.templateId = tpl.id;
+          renderTemplateGrid();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function renderTemplateThumbnail(canvas, tpl) {
+      const prevId = state.templateId;
+      state.templateId = tpl.id;
+      const scale = 0.25;
+      if (tpl.layout === 'grid') {
+        canvas.width = 450;
+        canvas.height = 300;
+      } else {
+        canvas.width = 160;
+        canvas.height = 480;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(scale, scale);
+      drawStripBackgroundAndDecor(ctx, tpl, tpl.layout === 'grid' ? 1800 : 640, tpl.layout === 'grid' ? 1200 : 1920, true);
+      ctx.restore();
+      state.templateId = prevId;
+    }
+
+    function updateActiveFrameBadge() {
+      $('activeFrameBadge').textContent = getTemplate().name;
+    }
+
+    // Step 2: Camera Logic
+    function stopCameraStream() {
+      if (state.stream) {
+        state.stream.getTracks().forEach((t) => t.stop());
+        state.stream = null;
+      }
+    }
+
+    async function refreshCameraList(activeDeviceId = '') {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter((d) => d.kind === 'videoinput');
+        const select = $('cameraSelect');
+        if (cams.length <= 1) {
+          select.classList.add('hidden');
+          return;
+        }
+        select.innerHTML = '';
+        cams.forEach((cam, idx) => {
+          const opt = document.createElement('option');
+          opt.value = cam.deviceId;
+          opt.textContent = cam.label || `카메라 ${idx + 1}`;
+          if (cam.deviceId === activeDeviceId) opt.selected = true;
+          select.appendChild(opt);
+        });
+        select.classList.remove('hidden');
+      } catch (_) {}
+    }
+
+    async function requestStreamWithFallback(deviceId) {
+      const candidates = deviceId
+        ? [{ video: { deviceId: { exact: deviceId } }, audio: false }, { video: true, audio: false }]
+        : [
+            { video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' }, audio: false },
+            { video: { facingMode: 'user' }, audio: false },
+            { video: true, audio: false },
+          ];
+
+      let lastErr = null;
+      for (const constraints of candidates) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError' || err.name === 'SecurityError')) {
+            throw err;
+          }
+        }
+      }
+      throw lastErr;
+    }
+
+    async function startCamera(deviceId = '') {
+      if (state.stream && !deviceId) {
+        const video = $('cameraVideo');
+        if (video.paused) video.play().catch(() => {});
+        $('cameraOverlay').classList.add('hidden');
+        return;
+      }
+
+      if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        showCameraError(
+          '보안 연결(HTTPS)이 필요해요',
+          '웹캠은 HTTPS 주소나 localhost에서만 동작합니다. 이 HTML 파일을 내 컴퓨터에 저장해 열거나 HTTPS 호스팅(GitHub Pages, Netlify 등)에 올려 접속해 주세요.',
+          '원인: 비보안 환경 (HTTP / file:// 제한)'
+        );
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCameraError(
+          '현재 미리보기 화면에서는 웹캠이 제한돼 있어요',
+          '브라우저가 내장 미리보기 창에서 카메라 접근을 막았을 수 있습니다. 파일을 다운로드해 크롬/사파리에서 직접 열거나, 아래 버튼으로 사진 업로드 또는 샘플 체험을 진행해 보세요.',
+          '원인: navigator.mediaDevices 미지원/차단'
+        );
+        return;
+      }
+
+      try {
+        stopCameraStream();
+        const stream = await requestStreamWithFallback(deviceId);
+        state.stream = stream;
+        const video = $('cameraVideo');
+        video.srcObject = stream;
+        await video.play().catch(() => {});
+        $('cameraOverlay').classList.add('hidden');
+        $('cameraErrorCode').classList.add('hidden');
+
+        const activeTrack = stream.getVideoTracks()[0];
+        const settings = activeTrack && activeTrack.getSettings ? activeTrack.getSettings() : {};
+        refreshCameraList(settings.deviceId || deviceId);
+      } catch (err) {
+        const name = (err && err.name) || 'UnknownError';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          showCameraError(
+            '카메라 권한이 거부되었거나 차단되었어요',
+            '주소창 왼쪽 자물쇠/설정 아이콘에서 카메라를 허용한 뒤 [카메라 다시 연결]을 눌러주세요. 채팅 미리보기 창 안이라면 브라우저가 카메라를 자동 차단할 수 있으니 파일을 내려받아 새 탭/브라우저에서 열어주세요.',
+            `오류 코드: ${name}`
+          );
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          showCameraError(
+            '연결된 카메라를 찾을 수 없어요',
+            '노트북 웹캠이 켜져 있는지 또는 외장 카메라가 연결되었는지 확인해 주세요. 사진 파일 업로드나 샘플 체험으로도 진행할 수 있어요.',
+            `오류 코드: ${name}`
+          );
+        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+          showCameraError(
+            '다른 프로그램이 카메라를 사용 중이에요',
+            'Zoom, Teams, 다른 브라우저 탭 등 카메라를 사용 중인 프로그램을 닫고 [카메라 다시 연결]을 눌러주세요.',
+            `오류 코드: ${name}`
+          );
+        } else if (name === 'SecurityError') {
+          showCameraError(
+            '현재 화면의 보안 정책으로 카메라가 차단되었어요',
+            '미리보기 창에서는 카메라 장치 접근이 제한될 수 있습니다. HTML 파일을 내려받아 직접 브라우저에서 열거나 GitHub Pages / Netlify에 배포해 사용해 주세요.',
+            `오류 코드: ${name}`
+          );
+        } else {
+          showCameraError(
+            '카메라를 연결할 수 없어요',
+            '브라우저의 카메라 권한을 확인하거나, 아래 버튼으로 사진 파일을 불러와 진행해 주세요.',
+            `오류 코드: ${name}`
+          );
+        }
+      }
+    }
+
+    function showCameraError(title, desc, codeText = '') {
+      $('cameraOverlayTitle').textContent = title;
+      $('cameraOverlayDesc').textContent = desc;
+      const codeEl = $('cameraErrorCode');
+      if (codeText) {
+        codeEl.textContent = codeText;
+        codeEl.classList.remove('hidden');
+      } else {
+        codeEl.classList.add('hidden');
+      }
+      $('cameraOverlay').classList.remove('hidden');
+    }
+
+    function loadDemoPhotos() {
+      const palettes = [
+        ['#fde68a', '#fca5a5', '😊', 'CUT 01 · 스마일'],
+        ['#bfdbfe', '#c4b5fd', '✌️', 'CUT 02 · 브이'],
+        ['#fbcfe8', '#fecdd3', '💖', 'CUT 03 · 하트'],
+        ['#a7f3d0', '#bae6fd', '😎', 'CUT 04 · 쿨하게'],
+        ['#fed7aa', '#fde68a', '🙌', 'CUT 05 · 만세'],
+        ['#ddd6fe', '#fbcfe8', '😉', 'CUT 06 · 윙크'],
+        ['#fecaca', '#fed7aa', '🤩', 'CUT 07 · 깜짝'],
+        ['#c7d2fe', '#a5f3fc', '🥳', 'CUT 08 · 마무리'],
+      ];
+      state.shots = palettes.map(([c1, c2, emoji, label]) => {
+        const c = document.createElement('canvas');
+        c.width = 840;
+        c.height = 600;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, c.width, c.height);
+        g.addColorStop(0, c1);
+        g.addColorStop(1, c2);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.beginPath();
+        ctx.arc(420, 270, 175, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '180px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(emoji, 420, 285);
+        ctx.fillStyle = 'rgba(17,17,17,0.72)';
+        ctx.font = '700 32px "Noto Sans KR", sans-serif';
+        ctx.fillText(label, 420, 515);
+        return c.toDataURL('image/jpeg', 0.9);
+      });
+      state.selectedIndices = [];
+      renderCapturedMiniGrid();
+      showToast('샘플 사진 8장을 불러왔어요! 이제 4컷 선택을 눌러보세요.');
+    }
+
+    function applyVideoFilter() {
+      const video = $('cameraVideo');
+      video.style.filter = getFilter().css;
+      video.classList.toggle('mirror', state.mirror);
+      $('mirrorToggleBtn').textContent = `좌우 반전: ${state.mirror ? 'ON' : 'OFF'}`;
+      renderCameraFilterButtons();
+    }
+
+    function renderCameraFilterButtons() {
+      const wrap = $('cameraFilterBtns');
+      wrap.innerHTML = '';
+      FILTERS.forEach((f) => {
+        const active = state.filterId === f.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = f.name;
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+          active ? 'bg-neutral-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+        }`;
+        btn.addEventListener('click', () => {
+          state.filterId = f.id;
+          applyVideoFilter();
+        });
+        wrap.appendChild(btn);
+      });
+    }
+
+    function triggerFlash() {
+      const flash = $('flashLayer');
+      flash.classList.remove('hidden', 'flash-overlay');
+      void flash.offsetWidth;
+      flash.classList.add('flash-overlay');
+      setTimeout(() => flash.classList.add('hidden'), 400);
+    }
+
+    function captureFrameFromVideo() {
+      const video = $('cameraVideo');
+      if (!video.videoWidth || !video.videoHeight) return null;
+
+      // Crop to exact 4:3 aspect ratio (matching frame slot 560x400 -> 1.4:1)
+      const targetRatio = 560 / 400;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const videoRatio = vw / vh;
+
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (videoRatio > targetRatio) {
+        sw = vh * targetRatio;
+        sx = (vw - sw) / 2;
+      } else {
+        sh = vw / targetRatio;
+        sy = (vh - sh) / 2;
+      }
+
+      const canvas = $('captureCanvas');
+      canvas.width = 840;
+      canvas.height = 600;
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      if (state.mirror) {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      return canvas.toDataURL('image/jpeg', 0.92);
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => {
+        state.shootTimerId = setTimeout(resolve, ms);
+      });
+    }
+
+    async function startAutoShoot() {
+      if (state.isShooting) return;
+      if (!state.stream) {
+        showToast('카메라가 연결되지 않았어요. 권한을 확인하거나 사진을 불러와 주세요.');
+        return;
+      }
+      if (state.shots.length >= 8) {
+        state.shots = [];
+        state.selectedIndices = [];
+        renderCapturedMiniGrid();
+      }
+
+      ensureAudio();
+      state.isShooting = true;
+      $('startShootBtn').classList.add('hidden');
+      $('stopShootBtn').classList.remove('hidden');
+      $('shootStatusPill').classList.remove('hidden');
+      $('countdownOverlay').classList.remove('hidden');
+
+      while (state.isShooting && state.shots.length < 8) {
+        const nextNum = state.shots.length + 1;
+        $('shootStatusPill').textContent = `${nextNum}번째 컷 촬영 준비 중`;
+
+        for (let sec = 5; sec >= 1; sec--) {
+          if (!state.isShooting) break;
+          const numEl = $('countdownNumber');
+          numEl.textContent = sec;
+          numEl.classList.remove('countdown-pop');
+          void numEl.offsetWidth;
+          numEl.classList.add('countdown-pop');
+          playBeep(sec === 1 ? 1040 : 660, 0.08, 0.07);
+          await sleep(1000);
+        }
+
+        if (!state.isShooting) break;
+
+        $('countdownOverlay').classList.add('hidden');
+        playShutter();
+        triggerFlash();
+
+        const dataUrl = captureFrameFromVideo();
+        if (dataUrl) {
+          state.shots.push(dataUrl);
+          renderCapturedMiniGrid();
+        }
+
+        if (state.shots.length < 8 && state.isShooting) {
+          $('shootStatusPill').textContent = `잘 찍혔어요! 다음 컷 준비...`;
+          await sleep(950);
+          $('countdownOverlay').classList.remove('hidden');
+        }
+      }
+
+      const completedAll = state.shots.length === 8;
+      stopAutoShoot();
+      if (completedAll) {
+        showToast('8컷 촬영 완료! 마음에 드는 4컷을 골라주세요.');
+      }
+    }
+
+    function stopAutoShoot() {
+      state.isShooting = false;
+      clearTimeout(state.shootTimerId);
+      $('countdownOverlay').classList.add('hidden');
+      $('shootStatusPill').classList.add('hidden');
+      $('startShootBtn').classList.remove('hidden');
+      $('stopShootBtn').classList.add('hidden');
+      $('startShootBtn').textContent = state.shots.length > 0 && state.shots.length < 8 ? '이어서 촬영 시작' : '8컷 자동 촬영 시작';
+    }
+
+    function renderCapturedMiniGrid() {
+      const grid = $('capturedMiniGrid');
+      grid.innerHTML = '';
+      $('captureCounter').textContent = `${state.shots.length} / 8컷`;
+      $('goToStep3Btn').disabled = state.shots.length < 4;
+
+      const filterCss = getFilter().css;
+      for (let i = 0; i < 8; i++) {
+        const slot = document.createElement('div');
+        slot.className = 'relative aspect-[4/3] rounded-lg overflow-hidden border border-gray-200 bg-gray-50 flex items-center justify-center';
+        if (state.shots[i]) {
+          slot.innerHTML = `
+            <img src="${state.shots[i]}" alt="촬영 ${i + 1}" class="w-full h-full object-cover" style="filter:${filterCss};" />
+            <span class="absolute top-1 left-1 w-5 h-5 rounded-full bg-black/65 text-white text-[10px] font-bold flex items-center justify-center">${i + 1}</span>
+          `;
+        } else {
+          slot.innerHTML = `<span class="text-xs font-medium text-gray-300">${i + 1}</span>`;
+        }
+        grid.appendChild(slot);
+      }
+    }
+
+    function handleImageUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+
+      const remaining = 8 - state.shots.length;
+      if (remaining <= 0) {
+        showToast('이미 8장이 모두 채워졌어요. 초기화 후 다시 불러와 주세요.');
+        event.target.value = '';
+        return;
+      }
+
+      const toLoad = files.slice(0, remaining);
+      let loaded = 0;
+
+      toLoad.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            // Crop to 840x600 matching frame slot ratio
+            const targetRatio = 560 / 400;
+            const imgRatio = img.width / img.height;
+            let sx = 0, sy = 0, sw = img.width, sh = img.height;
+            if (imgRatio > targetRatio) {
+              sw = img.height * targetRatio;
+              sx = (img.width - sw) / 2;
+            } else {
+              sh = img.width / targetRatio;
+              sy = (img.height - sh) / 2;
+            }
+            const canvas = $('captureCanvas');
+            canvas.width = 840;
+            canvas.height = 600;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 840, 600);
+            state.shots.push(canvas.toDataURL('image/jpeg', 0.92));
+            loaded++;
+            if (loaded === toLoad.length) {
+              renderCapturedMiniGrid();
+              showToast(`${loaded}장의 사진을 불러왔어요.`);
+            }
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      event.target.value = '';
+    }
+
+    // Step 3: Select 4 out of 8
+    function renderSelectGrid() {
+      const grid = $('selectGrid');
+      grid.innerHTML = '';
+      const filterCss = getFilter().css;
+
+      state.shots.forEach((src, idx) => {
+        const orderPos = state.selectedIndices.indexOf(idx);
+        const isSelected = orderPos !== -1;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition focus:outline-none ${
+          isSelected ? 'border-neutral-900 ring-2 ring-neutral-900/15 scale-[0.98]' : 'border-gray-200 hover:border-gray-400'
+        }`;
+
+        btn.innerHTML = `
+          <img src="${src}" alt="사진 ${idx + 1}" class="w-full h-full object-cover" style="filter:${filterCss};" />
+          <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-black/55 text-white text-[10px] font-semibold">#${idx + 1}</span>
+          ${
+            isSelected
+              ? `<span class="absolute top-2 right-2 w-7 h-7 rounded-full bg-neutral-900 text-white text-xs font-bold flex items-center justify-center shadow-md">${orderPos + 1}</span>
+                 <div class="absolute inset-0 bg-neutral-900/10 pointer-events-none"></div>`
+              : ''
+          }
+        `;
+
+        btn.addEventListener('click', () => toggleSelectPhoto(idx));
+        grid.appendChild(btn);
+      });
+
+      $('selectedBadge').textContent = `${state.selectedIndices.length} / 4`;
+      $('goToStep4Btn').disabled = state.selectedIndices.length !== 4;
+    }
+
+    function toggleSelectPhoto(idx) {
+      const pos = state.selectedIndices.indexOf(idx);
+      if (pos !== -1) {
+        state.selectedIndices.splice(pos, 1);
+      } else {
+        if (state.selectedIndices.length >= 4) {
+          showToast('최대 4장까지 선택할 수 있어요. 기존 사진을 먼저 해제해 주세요.');
+          return;
+        }
+        state.selectedIndices.push(idx);
+      }
+      renderSelectGrid();
+      renderStripCanvas($('previewCanvasStep3'));
+    }
+
+    // Step 4: Render Final Controls
+    function renderFinalControls() {
+      const filterWrap = $('finalFilterBtns');
+      filterWrap.innerHTML = '';
+      FILTERS.forEach((f) => {
+        const active = state.filterId === f.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = f.name;
+        btn.className = `py-2.5 px-3 rounded-xl text-xs font-semibold border transition ${
+          active ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+        }`;
+        btn.addEventListener('click', () => {
+          state.filterId = f.id;
+          renderFinalControls();
+          renderStripCanvas($('finalCanvas'));
+        });
+        filterWrap.appendChild(btn);
+      });
+
+      const swatchWrap = $('finalTemplateSwatches');
+      swatchWrap.innerHTML = '';
+      TEMPLATES.forEach((tpl) => {
+        const active = state.templateId === tpl.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = tpl.name;
+        btn.className = `h-12 px-1 rounded-xl border-2 transition flex flex-col items-center justify-center gap-0.5 focus:outline-none ${
+          active ? 'border-neutral-900 scale-[1.03] shadow-sm' : 'border-gray-200 hover:scale-[1.03]'
+        }`;
+        btn.style.background = tpl.bg;
+        btn.style.color = tpl.text;
+        const label = tpl.decor === 'eucalyptus' ? '🌿' : tpl.decor === 'daisy' ? '🌼' : tpl.decor === 'clover' ? '🍀' : tpl.decor === 'christmas' ? '🎄' : tpl.decor === 'cherry' ? '🌸' : (tpl.layout === 'grid' ? '2×2' : '1×4');
+        btn.innerHTML = `<span class="text-xs leading-none">${label}</span><span class="text-[9px] font-semibold leading-none truncate w-full text-center">${tpl.name}</span>`;
+        btn.addEventListener('click', () => {
+          state.templateId = tpl.id;
+          renderFinalControls();
+          renderStripCanvas($('finalCanvas'));
+        });
+        swatchWrap.appendChild(btn);
+      });
+    }
+
+    // Canvas Strip & Grid Renderer with Vector Floral / Holiday Decorators
+    function getSlotLayout(tpl) {
+      if (tpl.layout === 'grid') {
+        // Horizontal 2x2 Grid (1800 x 1200) matching Christmas & Cherry Blossom reference frames
+        const W = 1800, H = 1200;
+        const startX = 72, startY = 72;
+        const slotW = 630, slotH = 490;
+        const gapX = 24, gapY = 24;
+        const slots = [
+          { x: startX, y: startY, w: slotW, h: slotH },
+          { x: startX + slotW + gapX, y: startY, w: slotW, h: slotH },
+          { x: startX, y: startY + slotH + gapY, w: slotW, h: slotH },
+          { x: startX + slotW + gapX, y: startY + slotH + gapY, w: slotW, h: slotH },
+        ];
+        return { W, H, slots };
+      }
+      // Vertical 1x4 Strip (640 x 1920)
+      const W = 640, H = 1920;
+      const marginX = 40, startY = 44;
+      const slotW = W - marginX * 2, slotH = 400, gapY = 24;
+      const slots = [0, 1, 2, 3].map((i) => ({
+        x: marginX,
+        y: startY + i * (slotH + gapY),
+        w: slotW,
+        h: slotH,
+      }));
+      return { W, H, slots };
+    }
+
+    // Decor helper: Daisy flower
+    function drawDaisy(ctx, cx, cy, r, rot = 0) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      const petals = 12;
+      for (let i = 0; i < petals; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI * 2 * i) / petals);
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.62, r * 0.21, r * 0.44, 0, 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#f4f4f0';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      }
+      const g = ctx.createRadialGradient(0, 0, r * 0.04, 0, 0, r * 0.30);
+      g.addColorStop(0, '#f59e0b');
+      g.addColorStop(0.7, '#fbbf24');
+      g.addColorStop(1, '#d97706');
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Decor helper: Four-leaf clover
+    function drawClover(ctx, cx, cy, r, rot = 0, stemLen = 0) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      if (stemLen > 0) {
+        ctx.strokeStyle = '#5c8f3e';
+        ctx.lineWidth = Math.max(3, r * 0.14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(r * 0.25, stemLen * 0.55, r * 0.05, stemLen);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI / 2) * i);
+        const lg = ctx.createRadialGradient(0, -r * 0.5, r * 0.1, 0, -r * 0.55, r * 0.65);
+        lg.addColorStop(0, '#8cc061');
+        lg.addColorStop(1, '#4f8233');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-r * 0.62, -r * 0.25, -r * 0.58, -r * 1.05, -r * 0.08, -r * 0.85);
+        ctx.lineTo(0, -r * 0.72);
+        ctx.lineTo(r * 0.08, -r * 0.85);
+        ctx.bezierCurveTo(r * 0.58, -r * 1.05, r * 0.62, -r * 0.25, 0, 0);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = Math.max(1, r * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.1);
+        ctx.lineTo(0, -r * 0.65);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // Decor helper: Eucalyptus sprig
+    function drawEucalyptusSprig(ctx, x, y, len, angle, leafCount = 7, scale = 1, tint = '#6d8b6a') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = '#6c7c66';
+      ctx.lineWidth = 2.6 * scale;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.48, -10 * scale, len, 4 * scale);
+      ctx.stroke();
+
+      for (let i = 1; i <= leafCount; i++) {
+        const t = i / (leafCount + 0.6);
+        const px = len * t;
+        const py = Math.sin(t * Math.PI) * -5 * scale;
+        const side = i % 2 === 0 ? 1 : -1;
+        const lw = (18 + (1 - Math.abs(t - 0.5)) * 14) * scale;
+        const lh = (12 + (1 - Math.abs(t - 0.5)) * 9) * scale;
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(side * (0.75 + (i % 3) * 0.12));
+        ctx.fillStyle = i % 3 === 0 ? '#8ea88d' : i % 3 === 1 ? tint : '#52734d';
+        ctx.globalAlpha = 0.88;
+        ctx.beginPath();
+        ctx.ellipse(lw * 0.72, 0, lw * 0.78, lh * 0.66, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(lw * 1.15, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // Decor helper: Cherry Blossom Flower
+    function drawBlossom(ctx, cx, cy, r, rot = 0) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      for (let i = 0; i < 5; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI * 2 * i) / 5);
+        const pg = ctx.createRadialGradient(0, -r * 0.25, r * 0.08, 0, -r * 0.55, r * 0.72);
+        pg.addColorStop(0, '#f472b6');
+        pg.addColorStop(0.45, '#fbcfe8');
+        pg.addColorStop(1, '#fff1f2');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-r * 0.45, -r * 0.22, -r * 0.48, -r * 0.92, -r * 0.08, -r * 0.96);
+        ctx.lineTo(0, -r * 0.82);
+        ctx.lineTo(r * 0.08, -r * 0.96);
+        ctx.bezierCurveTo(r * 0.48, -r * 0.92, r * 0.45, -r * 0.22, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
+      ctx.fillStyle = '#be185d';
+      ctx.fill();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.22, Math.sin(a) * r * 0.22, r * 0.045, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawStripBackgroundAndDecor(ctx, tpl, W, H, isThumb = false) {
+      // Base Background
+      if (tpl.decor === 'christmas') {
+        const bg = ctx.createLinearGradient(0, 0, W, H);
+        bg.addColorStop(0, '#5a4a3c');
+        bg.addColorStop(0.55, '#46382c');
+        bg.addColorStop(1, '#31261e');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Soft warm bokeh glow around tree area
+        const glow = ctx.createRadialGradient(1560, 760, 40, 1560, 760, 460);
+        glow.addColorStop(0, 'rgba(255,214,130,0.42)');
+        glow.addColorStop(0.5, 'rgba(235,165,90,0.16)');
+        glow.addColorStop(1, 'rgba(235,165,90,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+      } else if (tpl.decor === 'cherry') {
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#8ea2c2');
+        bg.addColorStop(0.55, '#a8b7ce');
+        bg.addColorStop(1, '#bcc2d4');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+      } else if (tpl.decor === 'clover') {
+        ctx.fillStyle = tpl.bg;
+        ctx.fillRect(0, 0, W, H);
+        // Subtle diagonal linen stripes
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+        ctx.lineWidth = 10;
+        for (let x = -H; x < W + H; x += 28) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x + H * 0.45, H);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        ctx.fillStyle = tpl.bg;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // Subtle paper fiber grain for eucalyptus
+      if (tpl.decor === 'eucalyptus') {
+        ctx.fillStyle = 'rgba(130,120,100,0.035)';
+        for (let i = 0; i < 480; i++) {
+          const rx = ((i * 73) % W);
+          const ry = ((i * 197) % H);
+          ctx.fillRect(rx, ry, 2, 2);
+        }
+      }
+
+      // Outer border
+      ctx.strokeStyle = tpl.border;
+      ctx.lineWidth = tpl.layout === 'grid' ? 8 : 4;
+      ctx.strokeRect(2, 2, W - 4, H - 4);
+
+      // Draw photo slot placeholders if thumbnail
+      if (isThumb) {
+        const { slots } = getSlotLayout(tpl);
+        slots.forEach((sl) => {
+          ctx.fillStyle = tpl.slotBg || tpl.innerLine;
+          ctx.fillRect(sl.x, sl.y, sl.w, sl.h);
+          ctx.strokeStyle = tpl.innerLine;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(sl.x, sl.y, sl.w, sl.h);
+        });
+        drawDecorOverlay(ctx, tpl, W, H);
+        drawFrameText(ctx, tpl, W, H, true);
+      }
+    }
+
+    function drawDecorOverlay(ctx, tpl, W, H) {
+      if (tpl.decor === 'eucalyptus') {
+        drawEucalyptusSprig(ctx, -10, 80, 170, 0.95, 6, 0.9, '#769571');
+        drawEucalyptusSprig(ctx, W + 10, 140, 150, 2.35, 5, 0.85, '#89a787');
+        drawEucalyptusSprig(ctx, -8, 520, 145, 0.55, 5, 0.82, '#6d8b6a');
+        drawEucalyptusSprig(ctx, W + 8, 920, 165, 2.55, 6, 0.88, '#5f7d5b');
+        drawEucalyptusSprig(ctx, -6, 1340, 160, 0.65, 5, 0.85, '#7e9e79');
+        drawEucalyptusSprig(ctx, W + 12, 1660, 190, 2.25, 6, 1.0, '#698a64');
+        drawEucalyptusSprig(ctx, -10, 1890, 230, -0.42, 7, 1.05, '#597a55');
+        drawEucalyptusSprig(ctx, W + 10, 1900, 220, -2.62, 7, 1.02, '#789673');
+        drawEucalyptusSprig(ctx, 180, 1925, 130, -1.25, 4, 0.72, '#9ab497');
+      } else if (tpl.decor === 'daisy') {
+        const daisies = [
+          [38, 46, 36, 0.2], [608, 120, 32, 0.8], [32, 460, 34, 1.1], [610, 465, 38, 0.5],
+          [36, 892, 34, 0.3], [604, 888, 30, 1.4], [32, 1318, 36, 0.7], [608, 1320, 34, 0.1],
+          [85, 1785, 46, 0.25], [552, 1762, 48, 0.9], [160, 1895, 34, 0.4], [478, 1898, 32, 1.2],
+          [318, 1720, 26, 0.5], [220, 42, 22, 0.3], [430, 460, 24, 0.9], [205, 1312, 24, 0.4],
+        ];
+        daisies.forEach(([x, y, r, rot]) => drawDaisy(ctx, x, y, r, rot));
+      } else if (tpl.decor === 'clover') {
+        // Kraft tape badge "You're My Lucky"
+        ctx.save();
+        ctx.translate(455, 890);
+        ctx.rotate(-0.14);
+        ctx.fillStyle = '#9b8768';
+        ctx.beginPath();
+        ctx.roundRect(-125, -24, 250, 48, 4);
+        ctx.fill();
+        ctx.fillStyle = '#1f1a14';
+        ctx.font = '600 24px "Georgia", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText("You're My Lucky", 0, 1);
+        ctx.restore();
+
+        drawClover(ctx, 56, 80, 40, -0.35, 0);
+        drawClover(ctx, 64, 150, 24, 0.5, 0);
+        drawClover(ctx, 535, 825, 36, 0.25, 0);
+        drawClover(ctx, 118, 1805, 62, -0.25, 115);
+        drawClover(ctx, 558, 1825, 42, 0.35, 0);
+
+        drawDaisy(ctx, 578, 468, 42, 0.2);
+        drawDaisy(ctx, 52, 1312, 40, 0.7);
+        drawDaisy(ctx, 540, 1690, 56, 0.15);
+      } else if (tpl.decor === 'christmas') {
+        // Decorated Christmas tree on the right column
+        const tx = 1582;
+        // Trunk
+        ctx.fillStyle = '#3b2416';
+        ctx.fillRect(tx - 24, 1020, 48, 90);
+
+        // Tree tiers
+        const tiers = [
+          [520, 110, 180],
+          [630, 165, 210],
+          [760, 215, 225],
+          [890, 250, 195],
+        ];
+        tiers.forEach(([topY, halfW, h]) => {
+          const tg = ctx.createLinearGradient(tx - halfW, topY, tx + halfW, topY + h);
+          tg.addColorStop(0, '#2e5c34');
+          tg.addColorStop(0.5, '#1f4425');
+          tg.addColorStop(1, '#142c18');
+          ctx.fillStyle = tg;
+          ctx.beginPath();
+          ctx.moveTo(tx, topY);
+          ctx.lineTo(tx - halfW, topY + h);
+          ctx.quadraticCurveTo(tx, topY + h + 28, tx + halfW, topY + h);
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        // Warm fairy lights
+        const lights = [
+          [tx, 585], [tx - 55, 645], [tx + 60, 650], [tx - 15, 695],
+          [tx - 105, 765], [tx + 35, 745], [tx + 125, 785], [tx - 40, 815],
+          [tx + 85, 845], [tx - 140, 895], [tx - 50, 910], [tx + 40, 925],
+          [tx + 155, 915], [tx - 175, 1015], [tx - 75, 1030], [tx + 35, 1025],
+          [tx + 135, 1035], [tx + 195, 1010],
+        ];
+        lights.forEach(([lx, ly], idx) => {
+          const r = idx % 3 === 0 ? 18 : 13;
+          const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, r * 2.1);
+          lg.addColorStop(0, '#fff7dc');
+          lg.addColorStop(0.4, idx % 4 === 0 ? 'rgba(248,113,113,0.9)' : 'rgba(253,224,71,0.9)');
+          lg.addColorStop(1, 'rgba(253,224,71,0)');
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.arc(lx, ly, r * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Star topper
+        ctx.save();
+        ctx.translate(tx, 515);
+        ctx.fillStyle = '#c83e4d';
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI / 2 + (Math.PI * i) / 5;
+          const rr = i % 2 === 0 ? 44 : 18;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Sparkle stars on frame corners
+        const sparkles = [[88, 86, 12], [140, 128, 7], [712, 578, 10], [108, 1068, 9], [1690, 290, 11], [1440, 410, 8], [1710, 620, 7]];
+        sparkles.forEach(([sx, sy, sr]) => {
+          ctx.fillStyle = 'rgba(255,244,210,0.9)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,244,210,0.6)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx - sr, sy); ctx.lineTo(sx + sr, sy);
+          ctx.moveTo(sx, sy - sr); ctx.lineTo(sx, sy + sr);
+          ctx.stroke();
+        });
+
+        // Subtle "Merry Christmas" accent at bottom left photo edge
+        ctx.save();
+        ctx.font = 'italic 700 54px "Georgia", serif';
+        ctx.fillStyle = 'rgba(255,248,235,0.95)';
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 10;
+        ctx.textAlign = 'left';
+        ctx.fillText('Merry Christmas', 110, 1052);
+        ctx.restore();
+      } else if (tpl.decor === 'cherry') {
+        // Branch arcs along top & right
+        ctx.strokeStyle = '#6d4c41';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(1810, 380);
+        ctx.quadraticCurveTo(1640, 560, 1365, 680);
+        ctx.stroke();
+
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(1780, 0);
+        ctx.quadraticCurveTo(1660, 210, 1480, 350);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, 50);
+        ctx.quadraticCurveTo(320, 10, 620, 88);
+        ctx.stroke();
+
+        // Blossom clusters
+        const clusters = [
+          [1650, 540, 58], [1565, 610, 64], [1480, 720, 56], [1590, 745, 72],
+          [1695, 700, 58], [1525, 840, 50], [1640, 830, 54], [1740, 800, 44],
+          [1675, 420, 54], [1730, 320, 46], [1590, 345, 40], [146, 54, 48],
+          [240, 32, 38], [48, 128, 42], [1160, 28, 44], [1265, 58, 34],
+        ];
+        clusters.forEach(([bx, by, br], i) => drawBlossom(ctx, bx, by, br, i * 0.6));
+
+        // Sparkle dust on right side
+        for (let i = 0; i < 65; i++) {
+          const sx = 1360 + ((i * 83) % 420);
+          const sy = 40 + ((i * 151) % 1120);
+          const sr = (i % 3 === 0 ? 3.2 : 1.8);
+          ctx.fillStyle = `rgba(255,255,255,${i % 2 === 0 ? 0.78 : 0.45})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawFrameText(ctx, tpl, W, H, isThumb = false) {
+      const caption = isThumb ? 'Photo Booth' : (state.caption || '').trim();
+      const showDate = !isThumb && state.showDate;
+
+      if (tpl.layout === 'grid') {
+        // Right sidebar branding + optional date at bottom right
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        const tx = 1390;
+        const words = (caption || 'Photo Booth').split(' ');
+        ctx.fillStyle = tpl.text;
+        ctx.font = '700 72px "Noto Sans KR", "Inter", sans-serif';
+        if (words.length >= 2) {
+          ctx.fillText(words[0], tx, 118);
+          ctx.fillText(words.slice(1).join(' '), tx, 198);
+        } else {
+          ctx.fillText(caption || 'Photo Booth', tx, 136);
+        }
+        ctx.fillStyle = tpl.subtext;
+        ctx.font = '600 22px "Inter", "Noto Sans KR", sans-serif';
+        ctx.fillText(showDate ? getFormattedDate() : 'LIFE FOUR CUTS', tx + 2, 294);
+        return;
+      }
+
+      // Vertical 1x4 footer text
+      const bottomStart = 44 + 4 * 400 + 3 * 24;
+      const footerCenterY = bottomStart + (H - bottomStart) / 2;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (caption && showDate) {
+        ctx.fillStyle = tpl.text;
+        ctx.font = '700 34px "Noto Sans KR", "Inter", sans-serif';
+        ctx.fillText(caption, W / 2, footerCenterY - 18);
+
+        ctx.fillStyle = tpl.subtext;
+        ctx.font = '500 20px "Inter", "Noto Sans KR", sans-serif';
+        ctx.fillText(getFormattedDate(), W / 2, footerCenterY + 22);
+      } else if (caption) {
+        ctx.fillStyle = tpl.text;
+        ctx.font = '700 36px "Noto Sans KR", "Inter", sans-serif';
+        ctx.fillText(caption, W / 2, footerCenterY);
+      } else if (showDate) {
+        ctx.fillStyle = tpl.subtext;
+        ctx.font = '600 24px "Inter", "Noto Sans KR", sans-serif';
+        ctx.fillText(getFormattedDate(), W / 2, footerCenterY);
+      }
+    }
+
+    function updatePreviewWrapperSize(canvas, tpl) {
+      const wrap = canvas.id === 'previewCanvasStep3' ? $('previewWrapStep3') : $('finalWrap');
+      if (!wrap) return;
+      if (tpl.layout === 'grid') {
+        wrap.className = canvas.id === 'previewCanvasStep3' ? 'w-full max-w-sm transition-all' : 'w-full max-w-md transition-all';
+      } else {
+        wrap.className = canvas.id === 'previewCanvasStep3' ? 'w-48 sm:w-52 transition-all' : 'w-56 sm:w-64 transition-all';
+      }
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    async function renderStripCanvas(canvas) {
+      const tpl = getTemplate();
+      const { W, H, slots } = getSlotLayout(tpl);
+      canvas.width = W;
+      canvas.height = H;
+      updatePreviewWrapperSize(canvas, tpl);
+
+      const ctx = canvas.getContext('2d');
+      const filterCss = getFilter().css;
+
+      drawStripBackgroundAndDecor(ctx, tpl, W, H, false);
+
+      // Draw 4 selected photos with aspect-fill cover crop
+      for (let i = 0; i < 4; i++) {
+        const { x, y, w, h } = slots[i];
+        const shotIdx = state.selectedIndices[i];
+
+        if (shotIdx !== undefined && state.shots[shotIdx]) {
+          try {
+            const img = await loadImage(state.shots[shotIdx]);
+            const imgRatio = img.width / img.height;
+            const slotRatio = w / h;
+            let sx = 0, sy = 0, sw = img.width, sh = img.height;
+            if (imgRatio > slotRatio) {
+              sw = img.height * slotRatio;
+              sx = (img.width - sw) / 2;
+            } else {
+              sh = img.width / slotRatio;
+              sy = (img.height - sh) / 2;
+            }
+            ctx.save();
+            ctx.filter = filterCss;
+            ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+            ctx.restore();
+          } catch (_) {
+            ctx.fillStyle = tpl.slotBg || tpl.innerLine;
+            ctx.fillRect(x, y, w, h);
+          }
+        } else {
+          ctx.fillStyle = tpl.slotBg || tpl.innerLine;
+          ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = tpl.subtext;
+          ctx.font = `600 ${tpl.layout === 'grid' ? 42 : 28}px "Noto Sans KR", "Inter", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(i + 1), x + w / 2, y + h / 2);
+        }
+
+        ctx.strokeStyle = tpl.innerLine;
+        ctx.lineWidth = tpl.layout === 'grid' ? 4 : 2;
+        ctx.strokeRect(x, y, w, h);
+      }
+
+      // Overlay decorative leaves, flowers, sparkles, tree & text on top
+      drawDecorOverlay(ctx, tpl, W, H);
+      drawFrameText(ctx, tpl, W, H, false);
+    }
+
+    async function downloadFinalImage() {
+      const canvas = $('finalCanvas');
+      await renderStripCanvas(canvas);
+      const link = document.createElement('a');
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+      link.download = `photobooth_${stamp}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('인생네컷 이미지가 저장되었어요!');
+    }
+
+    // Event Bindings
+    $('brandBtn').addEventListener('click', () => goToStep(1));
+    $('goToStep2Btn').addEventListener('click', () => goToStep(2));
+    $('goToStep3Btn').addEventListener('click', () => goToStep(3));
+    $('backToStep2Btn').addEventListener('click', () => goToStep(2));
+    $('goToStep4Btn').addEventListener('click', () => goToStep(4));
+    $('backToStep3Btn').addEventListener('click', () => goToStep(3));
+
+    document.querySelectorAll('.step-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = Number(btn.dataset.stepNav);
+        if (target === 1 || target === 2) {
+          goToStep(target);
+        } else if (target === 3 && state.shots.length >= 4) {
+          goToStep(3);
+        } else if (target === 4 && state.selectedIndices.length === 4) {
+          goToStep(4);
+        } else {
+          showToast('이전 단계를 먼저 완료해 주세요.');
+        }
+      });
+    });
+
+    $('soundToggleBtn').addEventListener('click', () => {
+      state.soundOn = !state.soundOn;
+      $('soundToggleBtn').textContent = state.soundOn ? '소리 ON' : '소리 OFF';
+      showToast(state.soundOn ? '카운트다운 소리를 켰어요.' : '소리를 껐어요.');
+    });
+
+    $('mirrorToggleBtn').addEventListener('click', () => {
+      state.mirror = !state.mirror;
+      applyVideoFilter();
+    });
+
+    $('retryCameraBtn').addEventListener('click', () => startCamera($('cameraSelect').value || ''));
+    $('cameraSelect').addEventListener('change', (e) => startCamera(e.target.value));
+    $('loadDemoBtn').addEventListener('click', loadDemoPhotos);
+    $('startShootBtn').addEventListener('click', startAutoShoot);
+    $('stopShootBtn').addEventListener('click', () => {
+      stopAutoShoot();
+      showToast('촬영을 중지했어요.');
+    });
+
+    $('resetShotsBtn').addEventListener('click', () => {
+      stopAutoShoot();
+      state.shots = [];
+      state.selectedIndices = [];
+      renderCapturedMiniGrid();
+      showToast('촬영된 사진을 초기화했어요.');
+    });
+
+    $('uploadInput').addEventListener('change', handleImageUpload);
+    $('uploadInputInline').addEventListener('change', handleImageUpload);
+
+    $('autoPickBtn').addEventListener('click', () => {
+      state.selectedIndices = [0, 1, 2, 3].filter((i) => i < state.shots.length);
+      renderSelectGrid();
+      renderStripCanvas($('previewCanvasStep3'));
+    });
+
+    $('clearPickBtn').addEventListener('click', () => {
+      state.selectedIndices = [];
+      renderSelectGrid();
+      renderStripCanvas($('previewCanvasStep3'));
+    });
+
+    $('captionInput').addEventListener('input', (e) => {
+      state.caption = e.target.value;
+      renderStripCanvas($('finalCanvas'));
+    });
+
+    $('dateToggle').addEventListener('change', (e) => {
+      state.showDate = e.target.checked;
+      renderStripCanvas($('finalCanvas'));
+    });
+
+    $('downloadBtn').addEventListener('click', downloadFinalImage);
+
+    $('restartAllBtn').addEventListener('click', () => {
+      stopAutoShoot();
+      state.shots = [];
+      state.selectedIndices = [];
+      goToStep(1);
+    });
+
+    // Init
+    renderTemplateGrid();
+    renderCameraFilterButtons();
+    goToStep(1);
+  </script>
+</body>
+</html>
