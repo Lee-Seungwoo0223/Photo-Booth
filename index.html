@@ -599,6 +599,21 @@
     </section>
   </main>
 
+  <!-- iOS / In-App Browser Save Image Modal -->
+  <div id="saveImageModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 flex flex-col items-center gap-3 shadow-lg" style="max-height: 92vh; overflow-y: auto;">
+      <div class="w-full flex items-center justify-between">
+        <h3 class="text-base font-bold text-neutral-900">사진 앱에 저장하기</h3>
+        <button id="closeSaveModalBtn" type="button" class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-semibold text-neutral-800">닫기</button>
+      </div>
+      <p class="text-xs text-gray-500 text-center leading-relaxed">
+        아래 이미지를 <strong>길게 눌러</strong><br /><strong>"사진 앱에 저장"</strong>(또는 이미지 저장)을 선택해 주세요.
+      </p>
+      <img id="saveModalImg" src="" alt="Photo Booth 결과 이미지" class="w-full h-auto rounded-sm strip-shadow" style="max-height: 62vh; width: auto;" />
+      <p class="text-[11px] text-gray-400 text-center">아이폰은 공유 창이 열리면 "이미지 저장"을 눌러도 갤러리에 저장돼요.</p>
+    </div>
+  </div>
+
   <footer class="py-5 text-center text-xs text-gray-400">
     모든 사진은 브라우저 안에서만 처리되며 외부 서버로 전송되지 않습니다.
   </footer>
@@ -2303,16 +2318,76 @@
       drawFrameText(ctx, tpl, W, H, false);
     }
 
+    function isIOSDevice() {
+      return /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    function openSaveModal(dataUrl) {
+      $('saveModalImg').src = dataUrl;
+      $('saveImageModal').classList.remove('hidden');
+    }
+
+    function closeSaveModal() {
+      $('saveImageModal').classList.add('hidden');
+    }
+
+    function canvasToPngBlob(canvas) {
+      return new Promise((resolve) => {
+        if (canvas.toBlob) {
+          canvas.toBlob((blob) => resolve(blob), 'image/png');
+        } else {
+          resolve(null);
+        }
+      });
+    }
+
     async function downloadFinalImage() {
       const canvas = $('finalCanvas');
       await renderStripCanvas(canvas);
-      const link = document.createElement('a');
       const d = new Date();
       const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-      link.download = `photobooth_${stamp}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      showToast('인생네컷 이미지가 저장되었어요!');
+      const filename = `photobooth_${stamp}.png`;
+      const blob = await canvasToPngBlob(canvas);
+      const dataUrl = canvas.toDataURL('image/png');
+
+      // iOS (iPhone / iPad): <a download> does not save directly to Photos app.
+      // Use native Web Share sheet ("이미지 저장") when available, else long-press modal.
+      if (isIOSDevice()) {
+        if (blob && navigator.share && navigator.canShare) {
+          const file = new File([blob], filename, { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({ files: [file], title: 'Photo Booth' });
+              showToast('Photo Booth Complete!');
+              return;
+            } catch (err) {
+              if (err && err.name === 'AbortError') return;
+            }
+          }
+        }
+        openSaveModal(dataUrl);
+        showToast('Photo Booth Complete!');
+        return;
+      }
+
+      // Desktop / Android: reliable Blob download
+      const link = document.createElement('a');
+      link.download = filename;
+      if (blob && window.URL && URL.createObjectURL) {
+        const objUrl = URL.createObjectURL(blob);
+        link.href = objUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+      } else {
+        link.href = dataUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+      showToast('Photo Booth Complete!');
     }
 
     // Event Bindings
@@ -2392,6 +2467,10 @@
     });
 
     $('downloadBtn').addEventListener('click', downloadFinalImage);
+    $('closeSaveModalBtn').addEventListener('click', closeSaveModal);
+    $('saveImageModal').addEventListener('click', (e) => {
+      if (e.target === $('saveImageModal')) closeSaveModal();
+    });
 
     $('restartAllBtn').addEventListener('click', () => {
       stopAutoShoot();
