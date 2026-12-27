@@ -591,9 +591,14 @@
               ← 사진 다시 고르기
             </button>
           </div>
-          <button id="restartAllBtn" type="button" class="w-full py-2.5 rounded-xl text-xs font-medium text-gray-500 hover:text-neutral-900 hover:bg-gray-50 transition">
-            처음부터 새로 촬영하기
-          </button>
+          <div class="flex flex-col gap-1">
+            <button id="manualSaveBtn" type="button" class="w-full py-2.5 rounded-xl text-xs font-medium text-gray-500 hover:text-neutral-900 hover:bg-gray-50 transition">
+              저장이 안 되나요? 이미지 길게 눌러 저장하기
+            </button>
+            <button id="restartAllBtn" type="button" class="w-full py-2.5 rounded-xl text-xs font-medium text-gray-500 hover:text-neutral-900 hover:bg-gray-50 transition">
+              처음부터 새로 촬영하기
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -603,14 +608,14 @@
   <div id="saveImageModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 flex flex-col items-center gap-3 shadow-lg" style="max-height: 92vh; overflow-y: auto;">
       <div class="w-full flex items-center justify-between">
-        <h3 class="text-base font-bold text-neutral-900">사진 앱에 저장하기</h3>
+        <h3 class="text-base font-bold text-neutral-900">갤러리(사진) 앱에 저장하기</h3>
         <button id="closeSaveModalBtn" type="button" class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-semibold text-neutral-800">닫기</button>
       </div>
       <p class="text-xs text-gray-500 text-center leading-relaxed">
         아래 이미지를 <strong>길게 눌러</strong><br /><strong>"사진 앱에 저장"</strong>(또는 이미지 저장)을 선택해 주세요.
       </p>
       <img id="saveModalImg" src="" alt="Photo Booth 결과 이미지" class="w-full h-auto rounded-sm strip-shadow" style="max-height: 62vh; width: auto;" />
-      <p class="text-[11px] text-gray-400 text-center">아이폰은 공유 창이 열리면 "이미지 저장"을 눌러도 갤러리에 저장돼요.</p>
+      <p class="text-[11px] text-gray-400 text-center">아이폰·아이패드는 공유 창에서 "이미지 저장", 갤럭시는 이미지를 길게 눌러 "이미지 저장"을 선택하세요.</p>
     </div>
   </div>
 
@@ -2323,6 +2328,14 @@
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     }
 
+    function isAndroidDevice() {
+      return /Android/i.test(navigator.userAgent);
+    }
+
+    function isInAppBrowser() {
+      return /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line\/|BAND|DaumApps|; wv\)/i.test(navigator.userAgent);
+    }
+
     function openSaveModal(dataUrl) {
       $('saveModalImg').src = dataUrl;
       $('saveImageModal').classList.remove('hidden');
@@ -2351,9 +2364,9 @@
       const blob = await canvasToPngBlob(canvas);
       const dataUrl = canvas.toDataURL('image/png');
 
-      // iOS (iPhone / iPad): <a download> does not save directly to Photos app.
-      // Use native Web Share sheet ("이미지 저장") when available, else long-press modal.
-      if (isIOSDevice()) {
+      // iOS (iPhone / iPad) and Android in-app browsers (KakaoTalk, Instagram, Naver, etc.):
+      // <a download> either fails to reach Photos app or is silently blocked by the WebView.
+      if (isIOSDevice() || (isAndroidDevice() && isInAppBrowser())) {
         if (blob && navigator.share && navigator.canShare) {
           const file = new File([blob], filename, { type: 'image/png' });
           if (navigator.canShare({ files: [file] })) {
@@ -2371,7 +2384,7 @@
         return;
       }
 
-      // Desktop / Android: reliable Blob download
+      // Desktop / Android regular browsers (Chrome, Samsung Internet): reliable Blob download
       const link = document.createElement('a');
       link.download = filename;
       if (blob && window.URL && URL.createObjectURL) {
@@ -2380,7 +2393,7 @@
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+        setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
       } else {
         link.href = dataUrl;
         document.body.appendChild(link);
@@ -2467,6 +2480,11 @@
     });
 
     $('downloadBtn').addEventListener('click', downloadFinalImage);
+    $('manualSaveBtn').addEventListener('click', async () => {
+      const canvas = $('finalCanvas');
+      await renderStripCanvas(canvas);
+      openSaveModal(canvas.toDataURL('image/png'));
+    });
     $('closeSaveModalBtn').addEventListener('click', closeSaveModal);
     $('saveImageModal').addEventListener('click', (e) => {
       if (e.target === $('saveImageModal')) closeSaveModal();
